@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+{% block title %}Edit Bill — MMS Enterprises{% endblock %}
+{% block page_title %}✏️ Edit Bill{% endblock %}
+
+{% block content %}
+<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start;" id="editGrid">
+  <!-- LEFT -->
+  <div>
+    <!-- Customer Info -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header"><span class="card-title">👤 Customer Details</span></div>
+      <div class="card-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;" class="cust-grid">
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Customer Name</label>
+            <input type="text" id="custName" class="form-control" value="{{ bill.customer_name }}">
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Phone Number</label>
+            <input type="tel" id="custPhone" class="form-control" value="{{ bill.customer_phone }}">
+          </div>
+          <div class="form-group" style="margin:0;">
+            <label class="form-label">Bill Date</label>
+            <input type="date" id="billDate" class="form-control" value="{{ bill.bill_date }}">
+          </div>
+        </div>
+        <div style="margin-top:12px;font-size:13px;color:var(--text-muted);">Bill # <strong>{{ bill.bill_number }}</strong></div>
+      </div>
+    </div>
+
+    <!-- Products Selector -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header"><span class="card-title">🌿 Add More Products</span></div>
+      <div class="card-body">
+        <div class="tabs">
+          <button class="tab-btn active" onclick="switchTab('veg')">🥕 Vegetables</button>
+          <button class="tab-btn" onclick="switchTab('flower')">🌸 Flowers</button>
+        </div>
+        <div class="tab-pane active" id="tab-veg">
+          <div class="product-grid">
+            {% for p in vegetables %}
+            <div class="product-chip" onclick="addItem('{{ p.id }}','{{ p.name|e }}','vegetable',{{ p.default_rate }},'{{ p.unit }}')">
+              <div class="chip-icon">🥕</div>
+              <div>{{ p.name }}</div>
+              <div class="chip-rate">₹{{ "%.0f"|format(p.default_rate) }}/{{ p.unit }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="tab-pane" id="tab-flower">
+          <div class="product-grid">
+            {% for p in flowers %}
+            <div class="product-chip" onclick="addItem('{{ p.id }}','{{ p.name|e }}','flower',{{ p.default_rate }},'{{ p.unit }}')">
+              <div class="chip-icon">🌸</div>
+              <div>{{ p.name }}</div>
+              <div class="chip-rate">₹{{ "%.0f"|format(p.default_rate) }}/{{ p.unit }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bill Items -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header"><span class="card-title">📦 Bill Items</span></div>
+      <div class="card-body" style="padding:0;">
+        <div class="table-wrap">
+          <table class="bill-items-table">
+            <thead><tr><th>#</th><th>Product</th><th>Cat.</th><th>Qty</th><th>Rate</th><th>Total</th><th></th></tr></thead>
+            <tbody id="itemsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Luggage -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header">
+        <span class="card-title">🧳 Luggage</span>
+        <button class="btn btn-sm btn-primary" onclick="addLuggage()">+ Add</button>
+      </div>
+      <div class="card-body" style="padding:0;">
+        <div class="table-wrap">
+          <table class="bill-items-table">
+            <thead><tr><th>#</th><th>Description</th><th>Qty</th><th>Rate</th><th>Total</th><th></th></tr></thead>
+            <tbody id="luggageTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Summary -->
+  <div style="position:sticky;top:80px;">
+    <div class="card">
+      <div class="card-header"><span class="card-title">💰 Summary</span></div>
+      <div class="card-body">
+        <div class="summary-panel">
+          <div class="summary-row"><span>Subtotal</span><strong id="dispSubtotal">₹0.00</strong></div>
+          <div class="summary-row">
+            <span>Old Balance</span>
+            <input type="number" id="oldBalance" class="form-control" style="width:110px;text-align:right;padding:6px 10px;" value="{{ bill.old_balance or 0 }}" oninput="recalcSummary()">
+          </div>
+          <div class="summary-row"><span><strong>Total Payable</strong></span><strong id="dispTotalPayable">₹0.00</strong></div>
+          <div class="summary-row">
+            <span>Cash Paid</span>
+            <input type="number" id="cashPaid" class="form-control" style="width:110px;text-align:right;padding:6px 10px;" value="{{ bill.cash_paid or 0 }}" oninput="recalcSummary()">
+          </div>
+          <div class="summary-row due"><span>Amount Due</span><strong id="dispAmountDue">₹0.00</strong></div>
+        </div>
+        <div class="bill-total-words" id="totalWords" style="margin-top:12px;">Calculating...</div>
+        <div class="form-group" style="margin-top:16px;">
+          <label class="form-label">Notes</label>
+          <textarea id="billNotes" class="form-control" rows="2">{{ bill.notes or '' }}</textarea>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px;">
+          <button class="btn btn-primary btn-lg w-100" onclick="updateBill()" id="updateBtn">💾 Update Bill</button>
+          <a href="{{ url_for('history') }}" class="btn btn-outline w-100">← Back to History</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+@media (max-width: 900px) { #editGrid { grid-template-columns: 1fr !important; } #editGrid > div:last-child { position: static !important; } }
+.cust-grid { grid-template-columns: 1fr 1fr 1fr; }
+@media (max-width: 600px) { .cust-grid { grid-template-columns: 1fr !important; } }
+</style>
+
+<script>
+let billItems = {{ items|tojson }};
+let luggageItems = {{ luggage|tojson }};
+
+// Normalize existing items
+billItems = billItems.map(i => ({ product_id: i.product_id, name: i.product_name, category: i.category, qty: parseFloat(i.qty), rate: parseFloat(i.rate), total: parseFloat(i.total), unit: '' }));
+luggageItems = luggageItems.map(l => ({ description: l.description, qty: parseFloat(l.qty), rate: parseFloat(l.rate), total: parseFloat(l.total) }));
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+function addItem(pid, name, cat, rate, unit) {
+  const ex = billItems.find(i => i.product_id === pid);
+  if (ex) { ex.qty += 1; ex.total = ex.qty * ex.rate; renderItems(); return; }
+  billItems.push({ product_id: pid, name, category: cat, qty: 1, rate, unit, total: rate });
+  renderItems();
+}
+
+function renderItems() {
+  document.getElementById('itemsTbody').innerHTML = billItems.map((item, i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td><strong>${item.name}</strong></td>
+      <td><span class="badge ${item.category==='vegetable'?'badge-green':'badge-cyan'}">${item.category==='vegetable'?'🥕':'🌸'}</span></td>
+      <td><input type="number" value="${item.qty}" min="0.001" step="0.001" onchange="updateItem(${i},'qty',this.value)" style="width:80px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;"></td>
+      <td><input type="number" value="${item.rate}" min="0" step="0.01" onchange="updateItem(${i},'rate',this.value)" style="width:90px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;"></td>
+      <td><strong>₹${item.total.toFixed(2)}</strong></td>
+      <td><button class="btn btn-sm btn-danger btn-icon" onclick="removeItem(${i})">🗑️</button></td>
+    </tr>`).join('');
+  recalcSummary();
+}
+
+function updateItem(i, f, v) { billItems[i][f] = parseFloat(v)||0; billItems[i].total = billItems[i].qty * billItems[i].rate; renderItems(); }
+function removeItem(i) { billItems.splice(i,1); renderItems(); }
+
+function addLuggage() { luggageItems.push({description:'',qty:1,rate:0,total:0}); renderLuggage(); }
+function renderLuggage() {
+  document.getElementById('luggageTbody').innerHTML = luggageItems.map((l,i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td><input type="text" value="${l.description}" placeholder="Description" onchange="updateLuggage(${i},'description',this.value)" style="width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:6px;"></td>
+      <td><input type="number" value="${l.qty}" onchange="updateLuggage(${i},'qty',this.value)" style="width:80px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;"></td>
+      <td><input type="number" value="${l.rate}" onchange="updateLuggage(${i},'rate',this.value)" style="width:90px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;"></td>
+      <td><strong>₹${l.total.toFixed(2)}</strong></td>
+      <td><button class="btn btn-sm btn-danger btn-icon" onclick="removeLuggage(${i})">🗑️</button></td>
+    </tr>`).join('');
+  recalcSummary();
+}
+function updateLuggage(i,f,v) { luggageItems[i][f]=f==='description'?v:(parseFloat(v)||0); luggageItems[i].total=luggageItems[i].qty*luggageItems[i].rate; renderLuggage(); }
+function removeLuggage(i) { luggageItems.splice(i,1); renderLuggage(); }
+
+function amtInWords(n) {
+  const ones=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  const tens=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  function h(num) {
+    if(num===0) return '';
+    if(num<20) return ones[num]+' ';
+    if(num<100) return tens[Math.floor(num/10)]+(num%10?' '+ones[num%10]:'')+' ';
+    if(num<1000) return ones[Math.floor(num/100)]+' Hundred '+h(num%100);
+    if(num<100000) return h(Math.floor(num/1000))+'Thousand '+h(num%1000);
+    if(num<10000000) return h(Math.floor(num/100000))+'Lakh '+h(num%100000);
+    return h(Math.floor(num/10000000))+'Crore '+h(num%10000000);
+  }
+  const r=Math.floor(Math.abs(n));const p=Math.round((Math.abs(n)-r)*100);
+  return (h(r)||'Zero ').trim()+' Rupees'+(p>0?' And '+h(p).trim()+' Paise':'')+' Only';
+}
+
+function recalcSummary() {
+  const sub = billItems.reduce((s,i)=>s+i.total,0) + luggageItems.reduce((s,l)=>s+l.total,0);
+  const ob = parseFloat(document.getElementById('oldBalance').value)||0;
+  const cp = parseFloat(document.getElementById('cashPaid').value)||0;
+  const due = sub+ob-cp;
+  document.getElementById('dispSubtotal').textContent='₹'+sub.toFixed(2);
+  document.getElementById('dispTotalPayable').textContent='₹'+(sub+ob).toFixed(2);
+  document.getElementById('dispAmountDue').textContent='₹'+due.toFixed(2);
+  document.getElementById('totalWords').textContent=amtInWords(due>0?due:sub);
+}
+
+async function updateBill() {
+  const sub = billItems.reduce((s,i)=>s+i.total,0)+luggageItems.reduce((s,l)=>s+l.total,0);
+  const ob = parseFloat(document.getElementById('oldBalance').value)||0;
+  const cp = parseFloat(document.getElementById('cashPaid').value)||0;
+  const payload = {
+    customer_name: document.getElementById('custName').value.trim(),
+    customer_phone: document.getElementById('custPhone').value.trim(),
+    bill_date: document.getElementById('billDate').value,
+    subtotal: sub, old_balance: ob, cash_paid: cp,
+    items: billItems, luggage: luggageItems,
+    notes: document.getElementById('billNotes').value
+  };
+  const btn = document.getElementById('updateBtn');
+  btn.innerHTML = '<span class="loader"></span> Saving...'; btn.disabled = true;
+  const r = await fetch('', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+  const d = await r.json();
+  if (d.success) { window.location.href = '{{ url_for("history") }}'; }
+  else { alert('Error: '+d.error); btn.innerHTML='💾 Update Bill'; btn.disabled=false; }
+}
+
+// Init
+renderItems(); renderLuggage();
+</script>
+{% endblock %}

@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+{% block title %}View Bill — MMS Enterprises{% endblock %}
+{% block page_title %}🧾 View Bill{% endblock %}
+
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Bill # {{ bill.bill_number }}</h2>
+    <span style="color:var(--text-muted);font-size:13px;">{{ bill.bill_date }}</span>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    <button class="btn btn-whatsapp" onclick="copyBillAndOpenWA()" id="copyWaBtn">📱 Send Bill (Copy & Chat)</button>
+    <button class="btn btn-outline" onclick="shareBillImage()" id="shareBtn">🖼️ Share Image (Select Contact)</button>
+    <button class="btn btn-primary" onclick="window.print()">🖨️ Print</button>
+    <a href="{{ url_for('history') }}" class="btn btn-outline">← Back</a>
+  </div>
+</div>
+
+<div class="card" id="billPrintArea">
+  <div class="card-body">
+    <!-- Header -->
+    <div class="bill-print-header">
+      <h2>🌿 MMS Enterprises</h2>
+      <p>Professional Billing Software</p>
+    </div>
+
+    <!-- Meta -->
+    <div class="bill-meta" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 16px; margin-bottom: 24px; background: #f8fafc; padding: 16px; border-radius: 12px; border: 1px solid var(--border);">
+      <div>
+        <div style="font-size:11px; color:var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Bill Number</div>
+        <div style="font-weight:800; color:var(--primary); font-size: 16px;">#{{ bill.bill_number }}</div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Date</div>
+        <div style="font-weight:700; font-size: 16px;">{{ bill.bill_date }}</div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Customer</div>
+        <div style="font-weight:800; font-size: 16px;">{{ bill.customer_name }}</div>
+      </div>
+      <div>
+        <div style="font-size:11px; color:var(--text-muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Phone</div>
+        <div style="font-weight:700; font-size: 16px;">{{ bill.customer_phone }}</div>
+      </div>
+    </div>
+
+    <!-- Items Table -->
+    {% if items %}
+    <h4 style="margin-bottom:8px;color:var(--primary);">📦 Products</h4>
+    <div class="table-wrap" style="margin-bottom:16px;">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>#</th><th>Product</th><th>Category</th>
+            <th>Qty</th><th>Rate (₹)</th><th>Total (₹)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td data-label="#">{{ loop.index }}</td>
+            <td data-label="Product"><strong>{{ item.product_name }}</strong></td>
+            <td data-label="Category"><span class="badge {{ 'badge-green' if item.category=='vegetable' else 'badge-cyan' }}">
+              {{ '🥕 Vegetable' if item.category=='vegetable' else '🌸 Flower' }}
+            </span></td>
+            <td data-label="Qty">{{ item.qty }}</td>
+            <td data-label="Rate (₹)">₹{{ "%.2f"|format(item.rate) }}</td>
+            <td data-label="Total (₹)"><strong>₹{{ "%.2f"|format(item.total) }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <!-- Luggage -->
+    {% if luggage %}
+    <h4 style="margin-bottom:8px;color:var(--primary);">🧳 Luggage / Transport</h4>
+    <div class="table-wrap" style="margin-bottom:16px;">
+      <table class="table">
+        <thead>
+          <tr><th>#</th><th>Description</th><th>Qty</th><th>Rate (₹)</th><th>Total (₹)</th></tr>
+        </thead>
+        <tbody>
+          {% for l in luggage %}
+          <tr>
+            <td data-label="#">{{ loop.index }}</td>
+            <td data-label="Description">{{ l.description }}</td>
+            <td data-label="Qty">{{ l.qty }}</td>
+            <td data-label="Rate (₹)">₹{{ "%.2f"|format(l.rate) }}</td>
+            <td data-label="Total (₹)"><strong>₹{{ "%.2f"|format(l.total) }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <!-- Summary -->
+    <div style="max-width:380px;margin-left:auto;">
+      <div class="summary-panel">
+        <div class="summary-row"><span>Subtotal</span><strong>₹{{ "%.2f"|format(bill.subtotal or 0) }}</strong></div>
+        {% if bill.old_balance and bill.old_balance > 0 %}
+        <div class="summary-row" style="color:var(--warning);">
+          <span>Old Balance</span><strong>₹{{ "%.2f"|format(bill.old_balance) }}</strong>
+        </div>
+        {% endif %}
+        {% if bill.cash_paid and bill.cash_paid > 0 %}
+        <div class="summary-row" style="color:var(--success);">
+          <span>Cash Paid</span><strong>- ₹{{ "%.2f"|format(bill.cash_paid) }}</strong>
+        </div>
+        {% endif %}
+        <div class="summary-row {{ 'due' if (bill.amount_due or 0) > 0 else 'total' }}">
+          <span>Amount Due</span>
+          <strong>₹{{ "%.2f"|format(bill.amount_due or 0) }}</strong>
+        </div>
+      </div>
+      {% if bill.total_words %}
+      <div class="bill-total-words">{{ bill.total_words }}</div>
+      {% endif %}
+    </div>
+
+    {% if bill.notes %}
+    <div style="margin-top:16px;padding:12px;background:var(--bg);border-radius:8px;font-size:13px;">
+      <strong>Notes:</strong> {{ bill.notes }}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- HIDDEN RECEIPT TEMPLATE FOR IMAGE GENERATION -->
+<div style="position: absolute; left: -9999px; top: 0;">
+  <div id="receipt-capture" style="width: 700px; font-family: 'Inter', 'Segoe UI', Roboto, sans-serif; background: #ffffff; margin: 0 auto; box-sizing: border-box; overflow: hidden; position: relative; border: 1px solid #cbd5e1; border-radius: 4px;">
+      
+      <!-- Top Decorative Bar -->
+      <div style="height: 10px; background: linear-gradient(90deg, #1a56db, #06b6d4);"></div>
+
+      <!-- Professional Header -->
+      <div style="padding: 40px 30px; display: flex; justify-content: space-between; align-items: flex-start; background: #ffffff;">
+          <div>
+              <h1 style="margin: 0; font-size: 44px; color: #1a56db; font-weight: 900; letter-spacing: -1px; line-height: 1;">MMS ENTERPRISES</h1>
+              <p style="margin: 8px 0 0 0; font-size: 14px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 2px;">Premium Quality Flowers & Vegetables</p>
+              <div style="margin-top: 15px; font-size: 15px; color: #1e293b; font-weight: 500;">
+                  📍 Midithepalli Village, Shoolagiri Tk<br>
+                  📞 9943311591 | 9442037390
+              </div>
+          </div>
+          <div style="text-align: right;">
+              <div style="display: inline-block; padding: 10px 20px; background: #eff6ff; border-radius: 8px; border: 1px solid #dbeafe;">
+                  <div style="font-size: 12px; font-weight: 700; color: #1a56db; text-transform: uppercase;">Invoice Number</div>
+                  <div style="font-size: 24px; font-weight: 900; color: #1e293b;">#{{ bill.bill_number }}</div>
+              </div>
+              <div style="margin-top: 15px; font-size: 15px; color: #64748b; font-weight: 600;">{{ bill.bill_date }}</div>
+          </div>
+      </div>
+
+      <!-- Client Details Bar -->
+      <div style="background: #1a56db; color: white; padding: 20px 30px; display: flex; justify-content: space-between; align-items: center;">
+          <div>
+              <span style="font-size: 13px; font-weight: 600; opacity: 0.8; text-transform: uppercase;">Billed To:</span>
+              <div style="font-size: 20px; font-weight: 800; margin-top: 2px;">{{ bill.customer_name }}</div>
+          </div>
+          <div style="text-align: right;">
+              <span style="font-size: 13px; font-weight: 600; opacity: 0.8; text-transform: uppercase;">Contact:</span>
+              <div style="font-size: 18px; font-weight: 700; margin-top: 2px;">{{ bill.customer_phone }}</div>
+          </div>
+      </div>
+
+      <!-- Table Section -->
+      <div style="padding: 30px;">
+          <table style="width: 100%; border-collapse: collapse;">
+              <thead>
+                  <tr style="border-bottom: 2px solid #1e293b;">
+                      <th style="padding: 12px 0; text-align: left; font-size: 13px; font-weight: 800; color: #1e293b; text-transform: uppercase; width: 40px;">#</th>
+                      <th style="padding: 12px 0; text-align: left; font-size: 13px; font-weight: 800; color: #1e293b; text-transform: uppercase;">Description</th>
+                      <th style="padding: 12px 0; text-align: center; font-size: 13px; font-weight: 800; color: #1e293b; text-transform: uppercase; width: 80px;">Qty</th>
+                      <th style="padding: 12px 0; text-align: right; font-size: 13px; font-weight: 800; color: #1e293b; text-transform: uppercase; width: 100px;">Rate (₹)</th>
+                      <th style="padding: 12px 0; text-align: right; font-size: 13px; font-weight: 800; color: #1e293b; text-transform: uppercase; width: 120px;">Amount (₹)</th>
+                  </tr>
+              </thead>
+              <tbody>
+                  {% set ns = namespace(count=1) %}
+                  {% for item in items %}
+                  <tr style="border-bottom: 1px solid #f1f5f9;">
+                      <td style="padding: 15px 0; font-size: 14px; color: #64748b;">{{ ns.count }}</td>
+                      <td style="padding: 15px 0;">
+                          <div style="font-size: 16px; font-weight: 700; color: #1e293b;">{{ item.product_name }}</div>
+                          <div style="font-size: 12px; color: #94a3b8; font-weight: 600; text-transform: uppercase;">{{ 'Vegetable' if item.category=='vegetable' else 'Flower' }}</div>
+                      </td>
+                      <td style="padding: 15px 0; text-align: center; font-size: 15px; font-weight: 600; color: #1e293b;">{{ "%.2f"|format(item.qty) }}</td>
+                      <td style="padding: 15px 0; text-align: right; font-size: 15px; font-weight: 600; color: #1e293b;">{{ "%.2f"|format(item.rate) }}</td>
+                      <td style="padding: 15px 0; text-align: right; font-size: 16px; font-weight: 800; color: #1e293b;">{{ "%.2f"|format(item.total) }}</td>
+                  </tr>
+                  {% set ns.count = ns.count + 1 %}
+                  {% endfor %}
+                  
+                  {% for l in luggage %}
+                  <tr style="border-bottom: 1px solid #f1f5f9;">
+                      <td style="padding: 15px 0; font-size: 14px; color: #64748b;">{{ ns.count }}</td>
+                      <td style="padding: 15px 0;">
+                          <div style="font-size: 16px; font-weight: 700; color: #1e293b;">{{ l.description }}</div>
+                          <div style="font-size: 12px; color: #94a3b8; font-weight: 600; text-transform: uppercase;">Luggage / Transport</div>
+                      </td>
+                      <td style="padding: 15px 0; text-align: center; font-size: 15px; font-weight: 600; color: #1e293b;">{{ "%.2f"|format(l.qty) }}</td>
+                      <td style="padding: 15px 0; text-align: right; font-size: 15px; font-weight: 600; color: #1e293b;">{{ "%.2f"|format(l.rate) }}</td>
+                      <td style="padding: 15px 0; text-align: right; font-size: 16px; font-weight: 800; color: #1e293b;">{{ "%.2f"|format(l.total) }}</td>
+                  </tr>
+                  {% set ns.count = ns.count + 1 %}
+                  {% endfor %}
+              </tbody>
+          </table>
+      </div>
+
+      <!-- Financial Summary -->
+      <div style="padding: 0 30px 40px 30px; display: flex; justify-content: space-between; align-items: flex-end;">
+          <div style="flex: 1;">
+              {% if bill.total_words %}
+              <div style="font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase; margin-bottom: 5px;">Total in Words</div>
+              <div style="font-size: 14px; color: #1e293b; font-weight: 600; font-style: italic;">{{ bill.total_words }}</div>
+              {% endif %}
+              
+              <div style="margin-top: 30px; padding: 20px; background: #f8fafc; border-radius: 12px; border: 1px dashed #cbd5e1;">
+                  <div style="font-size: 14px; color: #1a56db; font-weight: 800; text-transform: uppercase; margin-bottom: 5px;">MMS Enterprises | Thank You!</div>
+                  <div style="font-size: 13px; color: #64748b; line-height: 1.5;">This is a computer-generated digital receipt. No signature is required. Thank you for your business! Visit again!</div>
+              </div>
+          </div>
+          
+          <div style="width: 280px; margin-left: 40px;">
+              <div style="display: flex; justify-content: space-between; padding: 10px 0; font-size: 15px; color: #64748b; font-weight: 600;">
+                  <span>Subtotal</span>
+                  <span style="color: #1e293b;">₹{{ "%.2f"|format(bill.subtotal) }}</span>
+              </div>
+              {% if bill.old_balance > 0 %}
+              <div style="display: flex; justify-content: space-between; padding: 10px 0; font-size: 15px; color: #64748b; font-weight: 600;">
+                  <span>Old Balance</span>
+                  <span style="color: #1e293b;">₹{{ "%.2f"|format(bill.old_balance) }}</span>
+              </div>
+              {% endif %}
+              {% if bill.cash_paid > 0 %}
+              <div style="display: flex; justify-content: space-between; padding: 10px 0; font-size: 15px; color: #64748b; font-weight: 600;">
+                  <span>Cash Paid</span>
+                  <span style="color: #10b981;">- ₹{{ "%.2f"|format(bill.cash_paid) }}</span>
+              </div>
+              {% endif %}
+              
+              <div style="display: flex; justify-content: space-between; padding: 20px 0; margin-top: 10px; border-top: 3px solid #1a56db;">
+                  <span style="font-size: 18px; font-weight: 800; color: #1a56db; text-transform: uppercase;">Amount Due</span>
+                  <span style="font-size: 26px; font-weight: 900; color: #1e293b;">₹{{ "%.2f"|format(bill.amount_due) }}</span>
+              </div>
+          </div>
+      </div>
+
+      <!-- Premium Footer -->
+      <div style="background: #1e293b; color: white; padding: 15px; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase;">
+          Proprietor: M. HARISH | Shoolagiri, Krishnagiri DT.
+      </div>
+  </div>
+</div>
+
+<style>
+@media print {
+  .topbar, .sidebar, .sidebar-overlay, .page-header .btn,
+  .menu-toggle, .flash-container { display: none !important; }
+  .main-content { margin-left: 0 !important; }
+  .page-content { padding: 0 !important; }
+  .card { box-shadow: none !important; border: 1px solid #ddd !important; }
+}
+</style>
+<script>
+window.onload = function() {
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get('auto_share') === 'image') {
+    shareBillImage();
+  } else if (urlParams.get('auto_share') === 'copy') {
+    copyBillAndOpenWA();
+  }
+};
+
+function copyBillAndOpenWA() {
+  const btn = document.getElementById('copyWaBtn');
+  btn.innerHTML = '<span class="loader"></span> Copying...';
+  btn.disabled = true;
+
+  const phone = '{{ bill.customer_phone }}'.replace(/\D/g, '');
+  const captureArea = document.getElementById('receipt-capture');
+
+  html2canvas(captureArea, { scale: 2, backgroundColor: '#ffffff' }).then(canvas => {
+    canvas.toBlob(async (blob) => {
+      try {
+        if (navigator.clipboard && window.ClipboardItem) {
+          const item = new ClipboardItem({ "image/png": blob });
+          await navigator.clipboard.write([item]);
+          showFlash("✅ Bill Image copied to clipboard!", "success");
+        } else {
+          alert("Clipboard copy not supported on this device.");
+        }
+      } catch (err) {
+        console.error("Clipboard failed", err);
+      } finally {
+        btn.innerHTML = '📱 Send Bill (Copy & Chat)';
+        btn.disabled = false;
+        setTimeout(() => {
+          window.open(`https://wa.me/91${phone}`, '_blank');
+        }, 500);
+      }
+    }, 'image/png');
+  });
+}
+
+async function shareBillImage() {
+  const btn = document.getElementById('shareBtn');
+  if(btn) {
+    btn.innerHTML = '<span class="loader"></span> Processing...';
+    btn.disabled = true;
+  }
+
+  try {
+    const captureArea = document.getElementById('receipt-capture');
+    const canvas = await html2canvas(captureArea, { scale: 2, backgroundColor: '#ffffff' });
+    
+    canvas.toBlob(async (blob) => {
+      const file = new File([blob], 'MMS_Bill_{{ bill.bill_number }}.png', { type: 'image/png' });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'MMS Bill {{ bill.bill_number }}', text: '' });
+        } catch (err) { console.error("Share failed", err); }
+      } else {
+        alert("Sharing not supported. Downloaded instead.");
+        downloadImage(blob);
+      }
+      if(btn) { btn.innerHTML = '🖼️ Share Image (Select Contact)'; btn.disabled = false; }
+    }, 'image/png');
+  } catch (e) {
+    alert("Failed to generate image.");
+    if(btn) { btn.innerHTML = '🖼️ Share Image (Select Contact)'; btn.disabled = false; }
+  }
+}
+
+function downloadImage(blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'MMS_Bill_{{ bill.bill_number }}.png';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+</script>
+{% endblock %}

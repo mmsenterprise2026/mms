@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Bill History — MMS Enterprises{% endblock %}
+{% block page_title %}📋 Bill History{% endblock %}
+
+{% block content %}
+<!-- Filter Bar -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-body">
+    <form method="GET" action="{{ url_for('history') }}">
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+        <div class="form-group" style="margin:0;min-width:160px;">
+          <label class="form-label">From Date</label>
+          <input type="date" name="date_from" class="form-control" value="{{ date_from }}">
+        </div>
+        <div class="form-group" style="margin:0;min-width:160px;">
+          <label class="form-label">To Date</label>
+          <input type="date" name="date_to" class="form-control" value="{{ date_to }}">
+        </div>
+        <div class="form-group" style="margin:0;flex:1;min-width:180px;">
+          <label class="form-label">Search Customer</label>
+          <input type="text" name="search" class="form-control" placeholder="Name or phone..." value="{{ search }}">
+        </div>
+        <button type="submit" class="btn btn-primary">🔍 Filter</button>
+        <a href="{{ url_for('history') }}" class="btn btn-outline">✕ Clear</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Bills Table -->
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">📋 Bills <span class="badge badge-blue" style="margin-left:8px;">{{ bills|length }}</span></span>
+    <a href="{{ url_for('billing') }}" class="btn btn-sm btn-primary">+ New Bill</a>
+  </div>
+  <div class="card-body" style="padding:0;">
+    {% if bills %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Bill No.</th>
+            <th>Customer</th>
+            <th>Phone</th>
+            <th>Date</th>
+            <th>Subtotal</th>
+            <th>Old Bal.</th>
+            <th>Cash Paid</th>
+            <th>Due</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bills %}
+          <tr>
+            <td data-label="Bill No."><span class="badge badge-blue">{{ b.bill_number }}</span></td>
+            <td data-label="Customer"><strong>{{ b.customer_name }}</strong></td>
+            <td data-label="Phone">
+              <a href="tel:{{ b.customer_phone }}" style="color:var(--primary);">{{ b.customer_phone }}</a>
+            </td>
+            <td data-label="Date">{{ b.bill_date }}</td>
+            <td data-label="Subtotal">₹{{ "%.2f"|format(b.subtotal or 0) }}</td>
+            <td data-label="Old Bal.">
+              {% if (b.old_balance or 0) > 0 %}
+                <span style="color:var(--warning);">₹{{ "%.2f"|format(b.old_balance) }}</span>
+              {% else %}—{% endif %}
+            </td>
+            <td data-label="Cash Paid">
+              {% if (b.cash_paid or 0) > 0 %}
+                <span style="color:var(--success);">₹{{ "%.2f"|format(b.cash_paid) }}</span>
+              {% else %}—{% endif %}
+            </td>
+            <td data-label="Due">
+              {% if (b.amount_due or 0) > 0 %}
+                <span class="badge badge-red">₹{{ "%.2f"|format(b.amount_due) }}</span>
+              {% else %}
+                <span class="badge badge-green">Paid ✓</span>
+              {% endif %}
+            </td>
+            <td class="actions-td">
+              <div style="display:flex;gap:6px;">
+                <a href="{{ url_for('view_bill', bill_id=b.id) }}" class="btn btn-sm btn-outline" title="View">👁️</a>
+                <a href="{{ url_for('edit_bill', bill_id=b.id) }}" class="btn btn-sm btn-primary" title="Edit">✏️</a>
+                <a href="{{ url_for('view_bill', bill_id=b.id) }}?auto_share=copy" class="btn btn-sm btn-whatsapp btn-icon" title="Copy & Chat WhatsApp">📱</a>
+                <button class="btn btn-sm btn-danger btn-icon" onclick="deleteBill('{{ b.id }}','{{ b.bill_number }}')" title="Cancel">🗑️</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-icon">📋</div>
+      <p>No bills found for selected filters.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Delete Confirm Modal -->
+<div class="modal-backdrop d-none" id="deleteModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">⚠️ Cancel Bill</span>
+      <button class="modal-close" onclick="hideModal('deleteModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p>Are you sure you want to cancel bill <strong id="deleteBillNo"></strong>? This cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="hideModal('deleteModal')">No, Keep it</button>
+      <form id="deleteForm" method="POST">
+        <button type="submit" class="btn btn-danger">Yes, Cancel Bill</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+function deleteBill(id, billNo) {
+  document.getElementById('deleteBillNo').textContent = billNo;
+  document.getElementById('deleteForm').action = '/history/' + id + '/delete';
+  showModal('deleteModal');
+}
+</script>
+{% endblock %}

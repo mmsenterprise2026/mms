@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}MMS Enterprises{% endblock %}</title>
+  <meta name="description" content="MMS Enterprises Billing Software">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<!-- Flash Messages -->
+<div class="flash-container" id="flashContainer">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+    <div class="flash flash-{{ cat }}">
+      <span>{{ '✅' if cat == 'success' else '❌' }}</span>
+      <span>{{ msg }}</span>
+    </div>
+    {% endfor %}
+  {% endwith %}
+</div>
+
+<div class="app-layout">
+  <!-- Sidebar Overlay (Mobile) -->
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="Logo" style="width:44px; height:44px; border-radius:10px; background: white; padding: 2px;">
+      <div>
+        <div class="brand-name">MMS Enterprises</div>
+        <div class="brand-sub">Billing Software</div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <ul>
+        <li class="nav-item">
+          <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' }}">
+            <span class="nav-icon">📊</span> Dashboard
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div class="user-avatar">{{ session.get('username', 'U')[0].upper() }}</div>
+        <div>
+          <div class="user-name">{{ session.get('username', 'User') }}</div>
+          <div class="user-role">{{ session.get('role', 'user').title() }}</div>
+        </div>
+      </div>
+      <button class="logout-btn" onclick="window.location='{{ url_for('logout') }}'">
+        🚪 Logout
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <div class="main-content">
+    <div id="topLoadingBar" style="position:fixed;top:0;left:0;height:3px;background:var(--success);width:0;z-index:9999;transition:width 0.4s ease, opacity 0.4s ease;opacity:0;"></div>
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <button class="menu-toggle" onclick="toggleSidebar()" id="menuToggle">☰</button>
+        <span class="topbar-title">{% block page_title %}MMS Enterprises{% endblock %}</span>
+      </div>
+      <div class="topbar-right">
+        <span style="font-size:13px;color:var(--text-muted);">{{ now().strftime('%d %b %Y') if now else '' }}</span>
+        <button class="btn btn-sm btn-outline" onclick="showChangePassword()">🔑 Password</button>
+      </div>
+    </header>
+
+    <main class="page-content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- Change Password Modal -->
+<div class="modal-backdrop d-none" id="changePwdModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">🔑 Change Password</span>
+      <button class="modal-close" onclick="hideModal('changePwdModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Current Password</label>
+        <input type="password" id="cpCurrent" class="form-control" placeholder="Current password">
+      </div>
+      <div class="form-group">
+        <label class="form-label">New Password</label>
+        <input type="password" id="cpNew" class="form-control" placeholder="New password">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Confirm New Password</label>
+        <input type="password" id="cpConfirm" class="form-control" placeholder="Confirm new password">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="hideModal('changePwdModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="doChangePassword()">Save Password</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Sidebar toggle
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebarOverlay').classList.toggle('active');
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebarOverlay').classList.remove('active');
+}
+
+// Modal helpers
+function showModal(id) { document.getElementById(id).classList.remove('d-none'); }
+function hideModal(id) { document.getElementById(id).classList.add('d-none'); }
+
+// Flash auto-dismiss
+setTimeout(() => {
+  document.querySelectorAll('.flash').forEach(el => {
+    el.style.opacity = '0'; el.style.transition = 'opacity .5s';
+    setTimeout(() => el.remove(), 500);
+  });
+}, 4000);
+
+// Change Password
+function showChangePassword() { showModal('changePwdModal'); }
+async function doChangePassword() {
+  const cur = document.getElementById('cpCurrent').value;
+  const np = document.getElementById('cpNew').value;
+  const nc = document.getElementById('cpConfirm').value;
+  if (!cur || !np || !nc) { return alert('All fields required.'); }
+  if (np !== nc) { return alert('Passwords do not match.'); }
+  const r = await fetch('/change-password', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({current_password:cur, new_password:np}) });
+  const d = await r.json();
+  if (d.success) { hideModal('changePwdModal'); showFlash('Password changed successfully!', 'success'); }
+  else { alert(d.error); }
+}
+
+function showFlash(msg, type='success') {
+  const div = document.createElement('div');
+  div.className = `flash flash-${type}`;
+  div.innerHTML = `<span>${type==='success'?'✅':'❌'}</span><span>${msg}</span>`;
+  document.getElementById('flashContainer').appendChild(div);
+  setTimeout(() => { div.style.opacity='0'; div.style.transition='opacity .5s'; setTimeout(()=>div.remove(), 500); }, 3500);
+}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

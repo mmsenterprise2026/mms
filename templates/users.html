@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}User Management — MMS Enterprises{% endblock %}
+{% block page_title %}👥 User Management{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Users</h2>
+  <button class="btn btn-primary" onclick="showAddUser()">+ Add User</button>
+</div>
+
+<div class="card">
+  <div class="card-body" style="padding:0;">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>#</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for u in all_users %}
+          <tr>
+            <td data-label="#">{{ loop.index }}</td>
+            <td data-label="Username">
+              <div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;">
+                <div style="width:32px;height:32px;border-radius:50%;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;">
+                  {{ u.username[0].upper() }}
+                </div>
+                <strong>{{ u.username }}</strong>
+                {% if u.id == session.get('user_id') %}
+                  <span class="badge badge-blue">You</span>
+                {% endif %}
+              </div>
+            </td>
+            <td data-label="Email">{{ u.email }}</td>
+            <td data-label="Role">
+              <span class="badge {{ 'badge-amber' if u.role == 'admin' else 'badge-blue' }}">
+                {{ '👑 Admin' if u.role == 'admin' else '👤 User' }}
+              </span>
+            </td>
+            <td data-label="Status">
+              <label class="toggle">
+                <input type="checkbox" {{ 'checked' if u.is_active }} onchange="toggleUser('{{ u.id }}', this)" {{ 'disabled' if u.id == session.get('user_id') }}>
+                <span class="toggle-slider"></span>
+              </label>
+            </td>
+            <td data-label="Created" style="font-size:12px;color:var(--text-muted);">{{ u.created_at[:10] if u.created_at else '—' }}</td>
+            <td class="actions-td">
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-sm btn-primary" onclick='editUser({{ u|tojson }})'>✏️ Edit</button>
+                {% if u.id != session.get('user_id') %}
+                <button class="btn btn-sm btn-danger" onclick="deleteUser('{{ u.id }}','{{ u.username }}')">🗑️</button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not all_users %}
+    <div class="empty-state">
+      <div class="empty-icon">👥</div>
+      <p>No users found.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Add/Edit User Modal -->
+<div class="modal-backdrop d-none" id="userModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="userModalTitle">➕ Add User</span>
+      <button class="modal-close" onclick="hideModal('userModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editUid">
+      <div class="form-group">
+        <label class="form-label">Username *</label>
+        <input type="text" id="uUsername" class="form-control" placeholder="Enter username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email *</label>
+        <input type="email" id="uEmail" class="form-control" placeholder="Enter email">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Role</label>
+        <select id="uRole" class="form-control form-select">
+          <option value="user">👤 User</option>
+          <option value="admin">👑 Admin</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" id="pwdLabel">Password *</label>
+        <input type="password" id="uPassword" class="form-control" placeholder="Enter password">
+        <small class="text-muted" id="pwdHint" style="display:none;font-size:12px;">Leave blank to keep current password</small>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="hideModal('userModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveUser()" id="saveUserBtn">Save User</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirm -->
+<div class="modal-backdrop d-none" id="delUserModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">⚠️ Delete User</span>
+      <button class="modal-close" onclick="hideModal('delUserModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p>Delete user <strong id="delUserName"></strong>? This action cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="hideModal('delUserModal')">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmDeleteUser()" id="confirmDelUserBtn">Delete User</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentDelUid = null;
+
+function showAddUser() {
+  document.getElementById('userModalTitle').textContent = '➕ Add User';
+  document.getElementById('editUid').value = '';
+  document.getElementById('uUsername').value = '';
+  document.getElementById('uEmail').value = '';
+  document.getElementById('uRole').value = 'user';
+  document.getElementById('uPassword').value = '';
+  document.getElementById('pwdLabel').textContent = 'Password *';
+  document.getElementById('pwdHint').style.display = 'none';
+  showModal('userModal');
+}
+
+function editUser(u) {
+  document.getElementById('userModalTitle').textContent = '✏️ Edit User';
+  document.getElementById('editUid').value = u.id;
+  document.getElementById('uUsername').value = u.username;
+  document.getElementById('uEmail').value = u.email;
+  document.getElementById('uRole').value = u.role;
+  document.getElementById('uPassword').value = '';
+  document.getElementById('pwdLabel').textContent = 'New Password';
+  document.getElementById('pwdHint').style.display = 'block';
+  showModal('userModal');
+}
+
+async function saveUser() {
+  const uid = document.getElementById('editUid').value;
+  const data = {
+    username: document.getElementById('uUsername').value.trim(),
+    email: document.getElementById('uEmail').value.trim(),
+    role: document.getElementById('uRole').value,
+    password: document.getElementById('uPassword').value
+  };
+  if (!data.username || !data.email) { alert('Username and email are required.'); return; }
+  if (!uid && !data.password) { alert('Password is required for new users.'); return; }
+
+  const btn = document.getElementById('saveUserBtn');
+  btn.innerHTML = '<span class="loader"></span>';
+  btn.disabled = true;
+
+  const url = uid ? `/users/${uid}/update` : '/users/add';
+  const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) });
+  const d = await r.json();
+  if (d.success) { location.reload(); }
+  else { alert('Error: ' + d.error); btn.innerHTML = 'Save User'; btn.disabled = false; }
+}
+
+async function toggleUser(uid, checkbox) {
+  const r = await fetch(`/users/${uid}/toggle`, { method:'POST' });
+  const d = await r.json();
+  if (!d.success) { checkbox.checked = !checkbox.checked; alert('Error: ' + d.error); }
+}
+
+function deleteUser(uid, name) {
+  currentDelUid = uid;
+  document.getElementById('delUserName').textContent = name;
+  showModal('delUserModal');
+}
+
+async function confirmDeleteUser() {
+  const btn = document.getElementById('confirmDelUserBtn');
+  btn.innerHTML = '<span class="loader"></span>';
+  btn.disabled = true;
+  const r = await fetch(`/users/${currentDelUid}/delete`, { method:'POST' });
+  const d = await r.json();
+  if (d.success) { location.reload(); }
+  else { alert('Error: ' + d.error); btn.innerHTML = 'Delete User'; btn.disabled = false; }
+}
+</script>
+{% endblock %}

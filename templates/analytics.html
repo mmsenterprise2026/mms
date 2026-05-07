@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Analytics — MMS Enterprises{% endblock %}
+{% block page_title %}📈 Analytics{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;" id="analyticsGrid">
+  <!-- Monthly Revenue -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">📅 Monthly Revenue</span></div>
+    <div class="card-body">
+      <div class="chart-container"><canvas id="monthlyChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Category Split -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">🍰 Sales by Category</span></div>
+    <div class="card-body">
+      <div class="chart-container"><canvas id="categoryChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Top Products -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">🏆 Top Products by Sales</span></div>
+    <div class="card-body">
+      <div class="chart-container"><canvas id="productsChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Top Customers -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">👥 Top Customers by Revenue</span></div>
+    <div class="card-body">
+      <div class="chart-container"><canvas id="customersChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<style>
+@media (max-width: 768px) {
+  #analyticsGrid { grid-template-columns: 1fr !important; }
+}
+</style>
+
+<script>
+const BLUE_PALETTE = ['#1a56db','#1d4ed8','#2563eb','#3b82f6','#60a5fa','#93c5fd','#bfdbfe','#dbeafe','#06b6d4','#0891b2'];
+
+async function loadAnalytics() {
+  const r = await fetch('/analytics/data');
+  const d = await r.json();
+  if (d.error) { console.error(d.error); return; }
+
+  // Monthly Revenue Bar Chart
+  new Chart(document.getElementById('monthlyChart'), {
+    type: 'bar',
+    data: {
+      labels: d.monthly.labels,
+      datasets: [{ label: 'Revenue (₹)', data: d.monthly.values, backgroundColor: '#1a56db', borderRadius: 6 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { y: { ticks: { callback: v => '₹' + v.toLocaleString() } } } }
+  });
+
+  // Category Pie Chart
+  new Chart(document.getElementById('categoryChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['🥕 Vegetables', '🌸 Flowers'],
+      datasets: [{ data: [d.category.vegetable, d.category.flower], backgroundColor: ['#10b981','#1a56db'], borderWidth: 3 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom' } } }
+  });
+
+  // Top Products Bar Chart
+  new Chart(document.getElementById('productsChart'), {
+    type: 'bar',
+    data: {
+      labels: d.top_products.labels,
+      datasets: [{ label: 'Sales (₹)', data: d.top_products.values, backgroundColor: BLUE_PALETTE, borderRadius: 6 }]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { ticks: { callback: v => '₹' + v.toLocaleString() } } } }
+  });
+
+  // Top Customers Bar Chart
+  new Chart(document.getElementById('customersChart'), {
+    type: 'bar',
+    data: {
+      labels: d.top_customers.labels,
+      datasets: [{ label: 'Revenue (₹)', data: d.top_customers.values, backgroundColor: '#06b6d4', borderRadius: 6 }]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { ticks: { callback: v => '₹' + v.toLocaleString() } } } }
+  });
+}
+loadAnalytics();
+</script>
+{% endblock %}

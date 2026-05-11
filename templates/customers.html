@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Customers — MMS Enterprises{% endblock %}
+{% block page_title %}👥 Customers{% endblock %}
+
+{% block content %}
+<!-- Stats Row -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;margin-bottom:20px;">
+  <div class="card" style="padding:16px 20px;text-align:center;">
+    <div style="font-size:28px;font-weight:800;color:var(--primary);" id="statTotal">{{ customers|length }}</div>
+    <div style="font-size:13px;color:var(--text-muted);margin-top:2px;">Total Customers</div>
+  </div>
+  <div class="card" style="padding:16px 20px;text-align:center;">
+    <div style="font-size:28px;font-weight:800;color:#dc2626;" id="statDue">
+      {{ customers | selectattr('outstanding_balance', 'gt', 0) | list | length }}
+    </div>
+    <div style="font-size:13px;color:var(--text-muted);margin-top:2px;">With Outstanding</div>
+  </div>
+  <div class="card" style="padding:16px 20px;text-align:center;">
+    <div style="font-size:28px;font-weight:800;color:#16a34a;" id="statClear">
+      {{ customers | selectattr('outstanding_balance', 'le', 0) | list | length }}
+    </div>
+    <div style="font-size:13px;color:var(--text-muted);margin-top:2px;">Clear Balance</div>
+  </div>
+  <div class="card" style="padding:16px 20px;text-align:center;">
+    <div style="font-size:22px;font-weight:800;color:#7c3aed;" id="statOutAmt">
+      ₹{% set total_out = customers | sum(attribute='outstanding_balance') %}{{ "%.2f"|format(total_out) }}
+    </div>
+    <div style="font-size:13px;color:var(--text-muted);margin-top:2px;">Total Outstanding</div>
+  </div>
+</div>
+
+<!-- Search + Table -->
+<div class="card">
+  <div class="card-header" style="flex-wrap:wrap;gap:10px;">
+    <span class="card-title">👥 Customer List</span>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <input type="text" id="searchInput" class="form-control" style="width:220px;"
+        placeholder="🔍 Search name or phone..." oninput="filterTable(this.value)">
+      <select id="filterBalance" class="form-control" style="width:160px;" onchange="filterTable(document.getElementById('searchInput').value)">
+        <option value="all">All Customers</option>
+        <option value="due">With Outstanding</option>
+        <option value="clear">Clear Balance</option>
+      </select>
+    </div>
+  </div>
+  <div class="card-body" style="padding:0;">
+    {% if customers %}
+    <div class="table-wrap">
+      <table class="bill-items-table" id="custTable">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Customer Name</th>
+            <th>Phone</th>
+            <th>Bills</th>
+            <th>Total Billed</th>
+            <th>Total Paid</th>
+            <th style="color:#dc2626;">Outstanding</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in customers %}
+          <tr class="cust-row"
+            data-name="{{ c.name|lower }}"
+            data-phone="{{ c.phone }}"
+            data-bal="{{ c.outstanding_balance or 0 }}">
+            <td>{{ loop.index }}</td>
+            <td>
+              <strong>{{ c.name }}</strong>
+            </td>
+            <td>
+              <a href="tel:{{ c.phone }}" style="color:var(--primary);text-decoration:none;">
+                📞 {{ c.phone }}
+              </a>
+            </td>
+            <td><span class="badge badge-blue">{{ c.bill_count or 0 }}</span></td>
+            <td>₹{{ "%.2f"|format(c.total_billed or 0) }}</td>
+            <td>₹{{ "%.2f"|format(c.total_paid or 0) }}</td>
+            <td>
+              {% if (c.outstanding_balance or 0) > 0 %}
+                <strong style="color:#dc2626;">₹{{ "%.2f"|format(c.outstanding_balance) }}</strong>
+              {% else %}
+                <span style="color:#16a34a;font-weight:600;">✅ Clear</span>
+              {% endif %}
+            </td>
+            <td>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-sm btn-primary"
+                  onclick="openEdit('{{ c.id }}','{{ c.name|e }}',{{ c.outstanding_balance or 0 }})">
+                  ✏️ Edit
+                </button>
+                <a href="/history?search={{ c.phone }}" class="btn btn-sm" style="background:#e2e8f0;color:#1e293b;">
+                  🧾 Bills
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:40px;">
+      <div class="empty-icon" style="font-size:48px;">👥</div>
+      <p>No customers yet. Customers are automatically added when you generate a bill.</p>
+      <a href="{{ url_for('billing') }}" class="btn btn-primary" style="margin-top:12px;">🧾 Create First Bill</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Edit Modal -->
+<div id="editModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;
+  display:none;align-items:center;justify-content:center;">
+  <div class="card" style="width:420px;max-width:95vw;padding:0;">
+    <div class="card-header">
+      <span class="card-title">✏️ Edit Customer</span>
+      <button onclick="closeEdit()" style="background:none;border:none;font-size:20px;cursor:pointer;color:var(--text-muted);">✕</button>
+    </div>
+    <div class="card-body">
+      <input type="hidden" id="editId">
+      <div class="form-group">
+        <label class="form-label">Customer Name</label>
+        <input type="text" id="editName" class="form-control" placeholder="Name">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Outstanding Balance (₹)</label>
+        <input type="number" id="editBalance" class="form-control" placeholder="0.00" step="0.01" min="0">
+        <small style="color:var(--text-muted);">Manually adjust if needed (e.g., cash collected outside app)</small>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:8px;">
+        <button class="btn btn-primary w-100" onclick="saveEdit()">💾 Save Changes</button>
+        <button class="btn w-100" style="background:#e2e8f0;" onclick="closeEdit()">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+#editModal.open { display:flex !important; }
+.cust-row.hidden { display:none; }
+</style>
+
+<script>
+function filterTable(val) {
+  const q = val.toLowerCase();
+  const balFilter = document.getElementById('filterBalance').value;
+  document.querySelectorAll('.cust-row').forEach(row => {
+    const nameMatch = row.dataset.name.includes(q);
+    const phoneMatch = row.dataset.phone.includes(q);
+    const bal = parseFloat(row.dataset.bal) || 0;
+    const balMatch = balFilter === 'all'
+      || (balFilter === 'due' && bal > 0)
+      || (balFilter === 'clear' && bal <= 0);
+    row.classList.toggle('hidden', !(nameMatch || phoneMatch) || !balMatch);
+  });
+}
+
+function openEdit(id, name, balance) {
+  document.getElementById('editId').value = id;
+  document.getElementById('editName').value = name;
+  document.getElementById('editBalance').value = parseFloat(balance).toFixed(2);
+  document.getElementById('editModal').classList.add('open');
+}
+
+function closeEdit() {
+  document.getElementById('editModal').classList.remove('open');
+}
+
+async function saveEdit() {
+  const id      = document.getElementById('editId').value;
+  const name    = document.getElementById('editName').value.trim();
+  const balance = parseFloat(document.getElementById('editBalance').value) || 0;
+  if (!name) { alert('Name is required.'); return; }
+  try {
+    const r = await fetch(`/customers/${id}/edit`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ name, outstanding_balance: balance })
+    });
+    const d = await r.json();
+    if (d.success) { closeEdit(); location.reload(); }
+    else alert('Error: ' + d.error);
+  } catch(e) { alert('Error: ' + e.message); }
+}
+</script>
+{% endblock %}

@@ -45,15 +45,21 @@ def get_current_user():
 
 # ─── Bill Number Generator ────────────────────────────────────────────────────
 def generate_bill_number():
-    today = date.today()
-    prefix = f"MMS{today.strftime('%Y%m%d')}"
-    res = supabase.table('bills').select('bill_number').like('bill_number', f'{prefix}%').order('bill_number', desc=True).limit(1).execute()
+    prefix = "MMS"
+    # Select all bill numbers
+    res = supabase.table('bills').select('bill_number').like('bill_number', f'{prefix}%').execute()
+    
+    max_seq = 0
     if res.data:
-        last = res.data[0]['bill_number']
-        seq = int(last[-4:]) + 1
-    else:
-        seq = 1
-    return f"{prefix}{seq:04d}"
+        for row in res.data:
+            num_part = row['bill_number'].replace(prefix, "")
+            # Only consider numbers that are 3-4 digits long (simple sequence)
+            # This ignores the long date-based numbers like 202605110001
+            if num_part.isdigit() and len(num_part) <= 4:
+                max_seq = max(max_seq, int(num_part))
+    
+    next_seq = max_seq + 1
+    return f"{prefix}{next_seq:03d}"
 
 # ─── Number to Words ──────────────────────────────────────────────────────────
 def number_to_words(n):
@@ -244,6 +250,39 @@ def save_bill():
                 'total': float(lug['total'])
             }).execute()
 
+        # ── Upsert customer record ─────────────────────────────────────
+        cust_phone = data['customer_phone']
+        cust_name  = data['customer_name']
+        existing   = supabase.table('customers').select('*').eq('phone', cust_phone).execute().data
+        customer_id = None
+        if existing:
+            cust = existing[0]
+            customer_id = cust['id']
+            new_outstanding = round(float(cust.get('outstanding_balance') or 0) - old_balance + amount_due, 2)
+            new_outstanding = max(new_outstanding, 0)
+            supabase.table('customers').update({
+                'name': cust_name,
+                'outstanding_balance': new_outstanding,
+                'total_billed': round(float(cust.get('total_billed') or 0) + subtotal, 2),
+                'total_paid':   round(float(cust.get('total_paid')   or 0) + cash_paid, 2),
+                'bill_count':   (cust.get('bill_count') or 0) + 1,
+                'updated_at': datetime.utcnow().isoformat()
+            }).eq('id', customer_id).execute()
+        else:
+            new_cust = supabase.table('customers').insert({
+                'name': cust_name,
+                'phone': cust_phone,
+                'outstanding_balance': round(amount_due, 2),
+                'total_billed': round(subtotal, 2),
+                'total_paid':   round(cash_paid, 2),
+                'bill_count': 1
+            }).execute()
+            customer_id = new_cust.data[0]['id']
+
+        # Link bill to customer
+        supabase.table('bills').update({'customer_id': customer_id}).eq('id', bill_id).execute()
+        # ─────────────────────────────────────────────────────────────────
+
         return jsonify({'success': True, 'bill_id': bill_id, 'bill_number': bill_number,
                         'customer_phone': data['customer_phone'], 'amount_due': amount_due})
     except Exception as e:
@@ -257,6 +296,59 @@ def view_bill(bill_id):
     items = supabase.table('bill_items').select('*').eq('bill_id', bill_id).execute().data or []
     luggage = supabase.table('bill_luggage').select('*').eq('bill_id', bill_id).execute().data or []
     return render_template('view_bill.html', user=user, bill=bill, items=items, luggage=luggage)
+
+# ─── CUSTOMER ROUTES ──────────────────────────────────────────────────────────
+@app.route('/customers')
+@login_required
+def customers_page():
+    user = get_current_user()
+    custs = supabase.table('customers').select('*').eq('is_active', True).order('name').execute().data or []
+    return render_template('customers.html', user=user, customers=custs)
+
+@app.route('/customers/list')
+@login_required
+def customers_list():
+    """Returns all active customers as JSON for the billing autocomplete."""
+    custs = supabase.table('customers').select('id,name,phone,outstanding_balance').eq('is_active', True).order('name').execute().data or []
+    return jsonify(custs)
+
+@app.route('/customers/lookup')
+@login_required
+def customer_lookup():
+    """Look up a single customer by phone — used to auto-fill old balance."""
+    phone = request.args.get('phone', '').strip()
+    if not phone:
+        return jsonify({'found': False})
+    res = supabase.table('customers').select('*').eq('phone', phone).execute().data
+    if res:
+        c = res[0]
+        return jsonify({'found': True, 'id': c['id'], 'name': c['name'],
+                        'phone': c['phone'], 'outstanding_balance': c.get('outstanding_balance', 0)})
+    return jsonify({'found': False})
+
+@app.route('/customers/<cid>/edit', methods=['POST'])
+@login_required
+def edit_customer(cid):
+    try:
+        data = request.get_json()
+        supabase.table('customers').update({
+            'name': data['name'],
+            'outstanding_balance': float(data.get('outstanding_balance', 0)),
+            'updated_at': datetime.utcnow().isoformat()
+        }).eq('id', cid).execute()
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@app.route('/customers/<cid>/toggle', methods=['POST'])
+@login_required
+def toggle_customer(cid):
+    try:
+        c = supabase.table('customers').select('is_active').eq('id', cid).single().execute().data
+        supabase.table('customers').update({'is_active': not c['is_active']}).eq('id', cid).execute()
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 # ─── HISTORY ──────────────────────────────────────────────────────────────────
 @app.route('/history')
@@ -331,9 +423,111 @@ def edit_bill(bill_id):
 @app.route('/history/<bill_id>/delete', methods=['POST'])
 @login_required
 def delete_bill(bill_id):
-    supabase.table('bills').update({'status': 'cancelled'}).eq('id', bill_id).execute()
-    flash('Bill cancelled successfully.', 'success')
+    try:
+        # 1. Fetch the bill details first
+        bill_res = supabase.table('bills').select('*').eq('id', bill_id).execute()
+        if not bill_res.data:
+            flash('Bill not found.', 'error')
+            return redirect(url_for('history'))
+        
+        bill = bill_res.data[0]
+        customer_id = bill.get('customer_id')
+        
+        # 2. If it was an active bill and linked to a customer, revert the totals
+        if bill.get('status') == 'active' and customer_id:
+            cust_res = supabase.table('customers').select('*').eq('id', customer_id).execute()
+            if cust_res.data:
+                cust = cust_res.data[0]
+                
+                # Subtract bill values from customer totals
+                new_billed = max(0, round(float(cust.get('total_billed') or 0) - float(bill.get('subtotal') or 0), 2))
+                new_paid = max(0, round(float(cust.get('total_paid') or 0) - float(bill.get('cash_paid') or 0), 2))
+                new_count = max(0, (cust.get('bill_count') or 0) - 1)
+                
+                bill_net_impact = float(bill.get('subtotal') or 0) - float(bill.get('cash_paid') or 0)
+                new_outstanding = round(float(cust.get('outstanding_balance') or 0) - bill_net_impact, 2)
+                new_outstanding = max(0, new_outstanding)
+
+                supabase.table('customers').update({
+                    'total_billed': new_billed,
+                    'total_paid': new_paid,
+                    'bill_count': new_count,
+                    'outstanding_balance': new_outstanding,
+                    'updated_at': datetime.utcnow().isoformat()
+                }).eq('id', customer_id).execute()
+
+        # 3. Move to bin (change status to 'deleted')
+        supabase.table('bills').update({'status': 'deleted'}).eq('id', bill_id).execute()
+        
+        flash('Bill moved to Recycle Bin.', 'success')
+    except Exception as e:
+        flash(f'Error moving bill to bin: {str(e)}', 'error')
+        
     return redirect(url_for('history'))
+
+@app.route('/bin')
+@login_required
+def bin_page():
+    user = get_current_user()
+    try:
+        bills = supabase.table('bills').select('*').eq('status', 'deleted').order('updated_at', desc=True).execute().data or []
+    except:
+        bills = []
+    return render_template('bin.html', user=user, bills=bills)
+
+@app.route('/bin/<bill_id>/restore', methods=['POST'])
+@login_required
+def restore_bill(bill_id):
+    try:
+        # 1. Fetch the bill
+        bill_res = supabase.table('bills').select('*').eq('id', bill_id).execute()
+        if not bill_res.data:
+            flash('Bill not found.', 'error')
+            return redirect(url_for('bin_page'))
+        
+        bill = bill_res.data[0]
+        customer_id = bill.get('customer_id')
+        
+        # 2. Re-apply totals to customer
+        if customer_id:
+            cust_res = supabase.table('customers').select('*').eq('id', customer_id).execute()
+            if cust_res.data:
+                cust = cust_res.data[0]
+                
+                new_billed = round(float(cust.get('total_billed') or 0) + float(bill.get('subtotal') or 0), 2)
+                new_paid = round(float(cust.get('total_paid') or 0) + float(bill.get('cash_paid') or 0), 2)
+                new_count = (cust.get('bill_count') or 0) + 1
+                
+                bill_net_impact = float(bill.get('subtotal') or 0) - float(bill.get('cash_paid') or 0)
+                new_outstanding = round(float(cust.get('outstanding_balance') or 0) + bill_net_impact, 2)
+                new_outstanding = max(0, new_outstanding)
+
+                supabase.table('customers').update({
+                    'total_billed': new_billed,
+                    'total_paid': new_paid,
+                    'bill_count': new_count,
+                    'outstanding_balance': new_outstanding,
+                    'updated_at': datetime.utcnow().isoformat()
+                }).eq('id', customer_id).execute()
+
+        # 3. Restore status to 'active'
+        supabase.table('bills').update({'status': 'active'}).eq('id', bill_id).execute()
+        
+        flash('Bill restored successfully.', 'success')
+    except Exception as e:
+        flash(f'Error restoring bill: {str(e)}', 'error')
+        
+    return redirect(url_for('bin_page'))
+
+@app.route('/bin/<bill_id>/permanent-delete', methods=['POST'])
+@login_required
+def permanent_delete_bill(bill_id):
+    try:
+        supabase.table('bills').delete().eq('id', bill_id).execute()
+        flash('Bill permanently deleted.', 'success')
+    except Exception as e:
+        flash(f'Error: {str(e)}', 'error')
+    return redirect(url_for('bin_page'))
 
 # ─── INVENTORY ────────────────────────────────────────────────────────────────
 @app.route('/inventory')
@@ -378,15 +572,6 @@ def toggle_product(pid):
     try:
         prod = supabase.table('products').select('is_active').eq('id', pid).single().execute().data
         supabase.table('products').update({'is_active': not prod['is_active']}).eq('id', pid).execute()
-        return jsonify({'success': True})
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@app.route('/inventory/<pid>/delete', methods=['POST'])
-@login_required
-def delete_product(pid):
-    try:
-        supabase.table('products').delete().eq('id', pid).execute()
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500

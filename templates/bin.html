@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Recycle Bin — MMS Enterprises{% endblock %}
+{% block page_title %}🗑️ Recycle Bin{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">🗑️ Deleted Bills</span>
+    <span class="badge badge-red">{{ bills|length }} items</span>
+  </div>
+  <div class="card-body" style="padding:0;">
+    {% if bills %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Bill No.</th>
+            <th>Customer</th>
+            <th>Date</th>
+            <th>Amount</th>
+            <th>Deleted On</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bills %}
+          <tr>
+            <td><span class="badge badge-blue">{{ b.bill_number }}</span></td>
+            <td><strong>{{ b.customer_name }}</strong></td>
+            <td>{{ b.bill_date }}</td>
+            <td>₹{{ "%.2f"|format(b.subtotal or 0) }}</td>
+            <td style="font-size:12px;color:var(--text-muted);">{{ b.updated_at[:16]|replace('T',' ') if b.updated_at else '—' }}</td>
+            <td>
+              <div style="display:flex;gap:8px;">
+                <form action="{{ url_for('restore_bill', bill_id=b.id) }}" method="POST" onsubmit="return confirm('Restore this bill? Customer balance will be updated.')">
+                  <button type="submit" class="btn btn-sm btn-success">♻️ Restore</button>
+                </form>
+                <form action="{{ url_for('permanent_delete_bill', bill_id=b.id) }}" method="POST" onsubmit="return confirm('PERMANENTLY delete this bill? This cannot be undone.')">
+                  <button type="submit" class="btn btn-sm btn-danger">🗑️ Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:40px;">
+      <div class="empty-icon">🗑️</div>
+      <p>The recycle bin is empty.</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

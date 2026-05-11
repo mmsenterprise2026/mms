@@ -46,9 +46,6 @@
             <td class="actions-td">
               <div style="display:flex;gap:6px;">
                 <button class="btn btn-sm btn-primary" onclick='editUser({{ u|tojson }})'>✏️ Edit</button>
-                {% if u.id != session.get('user_id') %}
-                <button class="btn btn-sm btn-danger" onclick="deleteUser('{{ u.id }}','{{ u.username }}')">🗑️</button>
-                {% endif %}
               </div>
             </td>
           </tr>
@@ -102,26 +99,7 @@
   </div>
 </div>
 
-<!-- Delete Confirm -->
-<div class="modal-backdrop d-none" id="delUserModal">
-  <div class="modal">
-    <div class="modal-header">
-      <span class="modal-title">⚠️ Delete User</span>
-      <button class="modal-close" onclick="hideModal('delUserModal')">✕</button>
-    </div>
-    <div class="modal-body">
-      <p>Delete user <strong id="delUserName"></strong>? This action cannot be undone.</p>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-outline" onclick="hideModal('delUserModal')">Cancel</button>
-      <button class="btn btn-danger" onclick="confirmDeleteUser()" id="confirmDelUserBtn">Delete User</button>
-    </div>
-  </div>
-</div>
-
 <script>
-let currentDelUid = null;
-
 function showAddUser() {
   document.getElementById('userModalTitle').textContent = '➕ Add User';
   document.getElementById('editUid').value = '';
@@ -172,22 +150,6 @@ async function toggleUser(uid, checkbox) {
   const r = await fetch(`/users/${uid}/toggle`, { method:'POST' });
   const d = await r.json();
   if (!d.success) { checkbox.checked = !checkbox.checked; alert('Error: ' + d.error); }
-}
-
-function deleteUser(uid, name) {
-  currentDelUid = uid;
-  document.getElementById('delUserName').textContent = name;
-  showModal('delUserModal');
-}
-
-async function confirmDeleteUser() {
-  const btn = document.getElementById('confirmDelUserBtn');
-  btn.innerHTML = '<span class="loader"></span>';
-  btn.disabled = true;
-  const r = await fetch(`/users/${currentDelUid}/delete`, { method:'POST' });
-  const d = await r.json();
-  if (d.success) { location.reload(); }
-  else { alert('Error: ' + d.error); btn.innerHTML = 'Delete User'; btn.disabled = false; }
 }
 </script>
 {% endblock %}

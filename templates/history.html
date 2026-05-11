@@ -82,7 +82,7 @@
                 <a href="{{ url_for('view_bill', bill_id=b.id) }}" class="btn btn-sm btn-outline" title="View">👁️</a>
                 <a href="{{ url_for('edit_bill', bill_id=b.id) }}" class="btn btn-sm btn-primary" title="Edit">✏️</a>
                 <a href="{{ url_for('view_bill', bill_id=b.id) }}?auto_share=copy" class="btn btn-sm btn-whatsapp btn-icon" title="Copy & Chat WhatsApp">📱</a>
-                <button class="btn btn-sm btn-danger btn-icon" onclick="deleteBill('{{ b.id }}','{{ b.bill_number }}')" title="Cancel">🗑️</button>
+                <button class="btn btn-sm btn-danger btn-icon" onclick="openBinModal('{{ b.id }}','{{ b.bill_number }}')" title="Move to Bin">🗑️</button>
               </div>
             </td>
           </tr>
@@ -99,30 +99,33 @@
   </div>
 </div>
 
-<!-- Delete Confirm Modal -->
-<div class="modal-backdrop d-none" id="deleteModal">
+<!-- Move to Bin Confirm Modal -->
+<div class="modal-backdrop d-none" id="binModal">
   <div class="modal">
     <div class="modal-header">
-      <span class="modal-title">⚠️ Cancel Bill</span>
-      <button class="modal-close" onclick="hideModal('deleteModal')">✕</button>
+      <span class="modal-title">🗑️ Move to Recycle Bin</span>
+      <button class="modal-close" onclick="hideModal('binModal')">✕</button>
     </div>
     <div class="modal-body">
-      <p>Are you sure you want to cancel bill <strong id="deleteBillNo"></strong>? This cannot be undone.</p>
+      <p>Are you sure you want to move bill <strong id="binBillNo"></strong> to the recycle bin?</p>
+      <p style="font-size:12px;color:var(--text-muted);margin-top:8px;">
+        The bill's amount will be removed from the customer's balance, but you can restore it later from the Bin.
+      </p>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-outline" onclick="hideModal('deleteModal')">No, Keep it</button>
-      <form id="deleteForm" method="POST">
-        <button type="submit" class="btn btn-danger">Yes, Cancel Bill</button>
+      <button class="btn btn-outline" onclick="hideModal('binModal')">Cancel</button>
+      <form id="binForm" method="POST">
+        <button type="submit" class="btn btn-danger">Move to Bin</button>
       </form>
     </div>
   </div>
 </div>
 
 <script>
-function deleteBill(id, billNo) {
-  document.getElementById('deleteBillNo').textContent = billNo;
-  document.getElementById('deleteForm').action = '/history/' + id + '/delete';
-  showModal('deleteModal');
+function openBinModal(id, billNo) {
+  document.getElementById('binBillNo').textContent = billNo;
+  document.getElementById('binForm').action = '/history/' + id + '/delete';
+  showModal('binModal');
 }
 </script>
 {% endblock %}

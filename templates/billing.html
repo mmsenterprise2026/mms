@@ -12,13 +12,23 @@
       <div class="card-header"><span class="card-title">👤 Customer Details</span></div>
       <div class="card-body">
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;" class="cust-grid">
-          <div class="form-group" style="margin:0;">
+
+          <!-- Customer Name with Autocomplete -->
+          <div class="form-group" style="margin:0;position:relative;">
             <label class="form-label">Customer Name *</label>
-            <input type="text" id="custName" class="form-control" placeholder="Enter name">
+            <input type="text" id="custName" class="form-control" placeholder="Type or search name..."
+              autocomplete="off" oninput="filterCustomers(this.value)" onfocus="showDropdown()" onclick="showDropdown()">
+            <div id="custDropdown" style="
+              display:none;position:absolute;top:100%;left:0;right:0;z-index:999;
+              background:#fff;border:1px solid #e2e8f0;border-radius:10px;
+              box-shadow:0 8px 24px rgba(0,0,0,0.12);max-height:220px;overflow-y:auto;
+            "></div>
           </div>
+
           <div class="form-group" style="margin:0;">
             <label class="form-label">Phone Number *</label>
-            <input type="tel" id="custPhone" class="form-control" placeholder="10-digit number">
+            <input type="tel" id="custPhone" class="form-control" placeholder="10-digit number"
+              oninput="onPhoneInput(this.value)">
           </div>
           <div class="form-group" style="margin:0;">
             <label class="form-label">Bill Date</label>
@@ -28,6 +38,7 @@
         <div style="display:flex;align-items:center;gap:12px;margin-top:12px;">
           <span style="font-size:13px;color:var(--text-muted);">Bill No:</span>
           <span class="badge badge-blue" style="font-size:13px;">{{ bill_number }}</span>
+          <span id="custBadge" style="display:none;" class="badge badge-green">✅ Known Customer</span>
         </div>
       </div>
     </div>
@@ -206,6 +217,92 @@ let luggageItems = [];
 let generatedBillId = null;
 let generatedPhone = null;
 let generatedBillAmt = 0;
+let allCustomers = [];
+let selectedCustomerId = null;
+
+// Load customer list on page load
+(async function loadCustomers() {
+  try {
+    const r = await fetch('/customers/list');
+    allCustomers = await r.json();
+  } catch(e) { allCustomers = []; }
+})();
+
+function filterCustomers(val) {
+  selectedCustomerId = null;
+  document.getElementById('custBadge').style.display = 'none';
+  const q = val.trim().toLowerCase();
+  if (!q) {
+    renderDropdown(allCustomers);
+    return;
+  }
+  const matches = allCustomers.filter(c =>
+    c.name.toLowerCase().includes(q) || (c.phone && c.phone.includes(q))
+  );
+  renderDropdown(matches);
+}
+
+function renderDropdown(matches) {
+  const dd = document.getElementById('custDropdown');
+  if (!matches.length) { dd.style.display = 'none'; return; }
+  dd.innerHTML = matches.map(c => {
+    const bal = parseFloat(c.outstanding_balance) || 0;
+    const balHtml = bal > 0
+      ? `<span style="color:#dc2626;font-weight:600;">⚠️ Due: ₹${bal.toFixed(2)}</span>`
+      : `<span style="color:#16a34a;">✅ Clear</span>`;
+    return `<div onclick="selectCustomer('${c.id}','${c.name.replace(/\\/g,'\\\\').replace(/'/g,'\\x27')}','${c.phone}',${bal})"
+      style="padding:10px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9;transition:background 0.15s;"
+      onmouseover="this.style.background='#f0f9ff'" onmouseout="this.style.background=''">
+      <div style="font-weight:700;color:#1e293b;">${c.name}</div>
+      <div style="font-size:12px;color:#64748b;display:flex;gap:12px;margin-top:2px;">
+        <span>📞 ${c.phone}</span>${balHtml}
+      </div>
+    </div>`;
+  }).join('');
+  dd.style.display = 'block';
+}
+
+function selectCustomer(id, name, phone, outstanding) {
+  selectedCustomerId = id;
+  document.getElementById('custName').value  = name;
+  document.getElementById('custPhone').value = phone;
+  document.getElementById('oldBalance').value = outstanding > 0 ? parseFloat(outstanding).toFixed(2) : '';
+  recalcSummary();
+  hideDropdown();
+  document.getElementById('custBadge').style.display = 'inline-flex';
+}
+
+function showDropdown() {
+  const val = document.getElementById('custName').value;
+  filterCustomers(val);
+}
+
+function hideDropdown() {
+  document.getElementById('custDropdown').style.display = 'none';
+}
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('#custName') && !e.target.closest('#custDropdown')) hideDropdown();
+});
+
+async function onPhoneInput(phone) {
+  if (phone.length === 10) {
+    try {
+      const r = await fetch('/customers/lookup?phone=' + phone);
+      const d = await r.json();
+      if (d.found) {
+        document.getElementById('custName').value = d.name;
+        selectedCustomerId = d.id;
+        if (d.outstanding_balance > 0) {
+          document.getElementById('oldBalance').value = parseFloat(d.outstanding_balance).toFixed(2);
+          recalcSummary();
+        }
+        document.getElementById('custBadge').style.display = 'inline-flex';
+      }
+    } catch(e) {}
+  }
+}
+
 
 function switchTab(tab) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));

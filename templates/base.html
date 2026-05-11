@@ -44,6 +44,51 @@
             <span class="nav-icon">📊</span> Dashboard
           </a>
         </li>
+        <li class="nav-item">
+          <a href="{{ url_for('billing') }}" class="{{ 'active' if request.endpoint == 'billing' }}">
+            <span class="nav-icon">🧾</span> New Bill
+          </a>
+        </li>
+      </ul>
+
+      <div class="nav-section">Records</div>
+      <ul>
+        <li class="nav-item">
+          <a href="{{ url_for('customers_page') }}" class="{{ 'active' if request.endpoint == 'customers_page' }}">
+            <span class="nav-icon">👥</span> Customers
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="{{ url_for('history') }}" class="{{ 'active' if request.endpoint == 'history' }}">
+            <span class="nav-icon">📋</span> Bill History
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="{{ url_for('inventory') }}" class="{{ 'active' if request.endpoint == 'inventory' }}">
+            <span class="nav-icon">🌿</span> Products
+          </a>
+        </li>
+        <li class="nav-item">
+          <a href="{{ url_for('bin_page') }}" class="{{ 'active' if request.endpoint == 'bin_page' }}">
+            <span class="nav-icon">🗑️</span> Recycle Bin
+          </a>
+        </li>
+      </ul>
+
+      <div class="nav-section">Insights</div>
+      <ul>
+        <li class="nav-item">
+          <a href="{{ url_for('analytics') }}" class="{{ 'active' if request.endpoint == 'analytics' }}">
+            <span class="nav-icon">📈</span> Analytics
+          </a>
+        </li>
+        {% if session.get('role') == 'admin' %}
+        <li class="nav-item">
+          <a href="{{ url_for('users') }}" class="{{ 'active' if request.endpoint == 'users' }}">
+            <span class="nav-icon">👤</span> Users
+          </a>
+        </li>
+        {% endif %}
       </ul>
     </nav>
 

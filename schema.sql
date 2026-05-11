@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS bills (
     amount_due DECIMAL(12,2) DEFAULT 0.00,
     total_words TEXT,
     notes TEXT,
-    status TEXT DEFAULT 'active' CHECK (status IN ('active', 'cancelled')),
+    status TEXT DEFAULT 'active' CHECK (status IN ('active', 'cancelled', 'deleted')),
     created_by UUID REFERENCES users(id),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -84,11 +84,33 @@ CREATE TABLE IF NOT EXISTS bill_luggage (
 );
 
 -- ============================================================
+-- CUSTOMERS TABLE
+-- ============================================================
+CREATE TABLE IF NOT EXISTS customers (
+    id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
+    name TEXT NOT NULL,
+    phone TEXT UNIQUE NOT NULL,
+    outstanding_balance DECIMAL(12,2) DEFAULT 0.00,
+    total_billed DECIMAL(12,2) DEFAULT 0.00,
+    total_paid DECIMAL(12,2) DEFAULT 0.00,
+    bill_count INTEGER DEFAULT 0,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Link bills to customers
+ALTER TABLE bills ADD COLUMN IF NOT EXISTS customer_id UUID REFERENCES customers(id);
+
+-- ============================================================
 -- INDEXES
 -- ============================================================
+CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+CREATE INDEX IF NOT EXISTS idx_customers_name  ON customers(name);
 CREATE INDEX IF NOT EXISTS idx_bills_date ON bills(bill_date);
 CREATE INDEX IF NOT EXISTS idx_bills_customer ON bills(customer_name);
 CREATE INDEX IF NOT EXISTS idx_bills_phone ON bills(customer_phone);
+CREATE INDEX IF NOT EXISTS idx_bills_customer_id ON bills(customer_id);
 CREATE INDEX IF NOT EXISTS idx_bill_items_bill ON bill_items(bill_id);
 CREATE INDEX IF NOT EXISTS idx_bill_luggage_bill ON bill_luggage(bill_id);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
